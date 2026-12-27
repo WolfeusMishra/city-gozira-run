@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101124">
+<meta name="author" content="Wolfeus LakeHouse">
+<title>City Gozira Run | Wolfeus LakeHouse</title>
+<style>
+* { box-sizing: border-box }
+body {
+  margin: 0;
+  height: 100vh;
+  height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse, #25234e, #080a1b 78%);
+  color: #f1edff;
+  font: bold 14px monospace;
+  user-select: none;
+  -webkit-user-select: none;
+  overflow: hidden;
+}
+main {
+  position: relative;
+  width: min(100vw, 66.666vh, 640px);
+  width: min(100vw, 66.666dvh, 640px);
+  aspect-ratio: 2/3;
+  container-type: inline-size;
+  touch-action: none;
+  box-shadow: 0 0 0 1px #464778, 0 10px 70px #0009;
+}
+canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated }
+button {
+  font: inherit;
+  font-size: 4.6cqw;
+  border: 1px solid #595788;
+  border-radius: 4px;
+  background: #222345;
+  color: #eeeaff;
+  cursor: pointer;
+  touch-action: none;
+}
+button:hover, button:focus-visible { outline: 2px solid white; outline-offset: 2px }
+#pause { position: absolute; right: 5%; top: 3%; width: 12%; height: 7% }
+
+
+
+
+#menu { position: absolute; top: 64%; width: 100%; text-align: center; font-size: 3.5cqw }
+#play {
+  display: block;
+  width: 58%;
+  padding: 3.4% 0;
+  margin: 0 auto 6%;
+  border: 0;
+  font-size: 5.4cqw;
+  color: #101225;
+  background: #62f6dc;
+  box-shadow: 0 1.2cqw #287994, 0 2cqw #090a1b;
+}
+#hint { font-size: 3.1cqw; color: #b9b2df; margin-top: 2% }
+footer { position: absolute; bottom: 4%; width: 100%; text-align: center; font-size: 3cqw; letter-spacing: .1em; color: #aba6d2 }
+footer a { color: #edf3ff; display: inline-block; padding: .65em .35em; margin: -.65em -.35em; text-underline-offset: .22em; touch-action: manipulation }
+footer a:hover, footer a:focus-visible { color: #ffda61 }
+</style>
+</head>
+<body>
+<main>
+  <canvas width="360" height="540" aria-label="City Gozira Run. Run across the city. Grow at 200 and 400 points, grab flight boosters at 600, fire at villains from 800 and unleash Gozira’s radiation breath at 1,000."></canvas>
+  <button id="pause" aria-label="Pause" hidden>Ⅱ</button>
+  <section id="menu">
+    <button id="play">▶ PLAY</button>
+    <div>← → STEER · ↑ JUMP · SPACE FIRE</div>
+    <div id="hint">BOOSTERS · GROWTH · GOZIRA MODE · P TO PAUSE</div>
+  </section>
+  <footer><a href="https://wolfeusmishra.github.io/apps/#games">← ALL GAMES</a> · WOLFEUS LAKEHOUSE</footer>
+</main>
+<script type="module">
+const canvas = document.querySelector('canvas')
+const ctx = canvas.getContext('2d')
+const menu = document.querySelector('#menu')
+const pauseButton = document.querySelector('#pause')
+const playButton = document.querySelector('#play')
+const footer = document.querySelector('footer')
+const white = '#fff7df', gold = '#ffcf62', mint = '#63ffcc', blue = '#69dfff', pink = '#ff5489'
+const clamp = (x,min,max)=>Math.max(min,Math.min(max,x))
+const keys = new Set(), touches = new Map()
+const recordKey = 'city-gozira-run.best'
+let best = 0
+try { best = Number(localStorage.getItem(recordKey)) || 0 } catch {}
+let mode='title', runner, obstacles=[], shots=[], enemies=[], speed, distance, flight, fireWait, spawnWait, nextMilestone, clock=0
+function reset() {
+  runner={x:65,y:0,vy:0,size:1,lives:3,inv:0}
+  obstacles=[];shots=[];enemies=[];speed=190;distance=0;flight=0;fireWait=0;spawnWait=.8;nextMilestone=0
+}
+function setMode(next) {
+  mode = next
+  keys.clear()
+  touches.clear()
+  menu.hidden = footer.hidden = mode==='play'
+  pauseButton.hidden = mode!=='play'
+  playButton.textContent = mode==='paused' ? '▶ RESUME' : mode==='over' ? '▶ RETRY' : '▶ PLAY'
+}
+function extend() {
+  while (platforms[platforms.length-1].height<camera+560) {
+    const last = platforms[platforms.length-1]
+    const difficulty = Math.min(1,last.height/6500)
+    const height = last.height+59+Math.random()*(18+17*difficulty)
+    const width = Math.round(92-42*difficulty)
+    const moving = height>300 && Math.random()<.22+difficulty*.23
+    const spring = !moving && height>200 && Math.random()<.13
+    const x = clamp(last.base+(Math.random()-.5)*210,55,305)
+    platforms.push({base:x,x,height,width,moving,spring,phase:Math.random()*6.28})
+  }
+}
+function start() {
+  if (mode==='play') return
+  if (mode!=='paused') {
+    camera = altitude = clock = 0
+    direction = 1
+    player = {x:180,height:0,vy:490}
+    platforms = [{base:180,x:180,height:0,width:112},{base:226,x:226,height:68,width:92}]
+    extend()
+  }
+  setMode('play')
+}
+function pause() {
+  if (mode==='play') setMode('paused')
+}
+playButton.onclick = start
+pauseButton.onclick = pause
+window.addEventListener('blur',pause)
+document.addEventListener('visibilitychange',()=>{ if (document.hidden) pause() })
+window.addEventListener('keydown',event=>{
+  if (event.ctrlKey || event.metaKey || event.altKey) return
+  // Let the browser activate the focused control instead of the game shortcut.
+  if ((event.key === 'Enter' || event.key === ' ') && event.target.matches?.('button, a')) {
+    if (event.repeat) event.preventDefault()
+    return
+  }
+  const key = event.key.toLowerCase()
+  if (!['arrowleft','arrowright','a','d','enter',' ','p','escape'].includes(key)) return
+  event.preventDefault()
+  if (event.repeat) return
+  if (key==='p' || key==='escape') {
+    if (mode==='paused') start()
+    else pause()
+  } else if (key==='enter' || key===' ') start()
+  else keys.add(key)
+})
+window.addEventListener('keyup',event=>keys.delete(event.key.toLowerCase()))
+canvas.onpointerdown = event=>{
+  if (mode!=='play') return
+  canvas.setPointerCapture(event.pointerId)
+  canvas.onpointermove(event)
+}
+canvas.onpointermove = event=>{
+  if (mode!=='play' || !canvas.hasPointerCapture(event.pointerId)) return
+  const box = canvas.getBoundingClientRect()
+  touches.set(event.pointerId,event.clientX<box.left+box.width/2 ? -1 : 1)
+}
+canvas.onlostpointercapture = event=>touches.delete(event.pointerId)
+function update(dt) {
+  clock += dt
+  const steer = Number(keys.has('d') || keys.has('arrowright'))-Number(keys.has('a') || keys.has('arrowleft'))
+  const move = [...touches.values()].pop() || steer
+  if (move) direction = move
+  player.x = clamp(player.x+move*245*dt,15,345)
+  const old = player.height
+  player.vy -= 940*dt
+  player.height += player.vy*dt
+  for (const platform of platforms) {
+    if (platform.moving) {
+      platform.x = clamp(platform.base+Math.sin(clock*1.9+platform.phase)*44,platform.width/2+4,356-platform.width/2)
+    }
+    if (player.vy<0 && old>=platform.height && player.height<=platform.height &&
+        Math.abs(player.x-platform.x)<platform.width/2+9) {
+      player.height = platform.height
+      player.vy = platform.spring ? 705 : 490
+      break
+    }
+  }
+  camera = Math.max(camera,player.height-250)
+  altitude = Math.max(altitude,Math.floor(player.height/10))
+  if (altitude>best) {
+    best = altitude
+    try { localStorage.setItem(recordKey,String(best)) } catch {}
+  }
+  platforms = platforms.filter(p=>p.height>=camera-65)
+  extend()
+  if (player.height<camera-94) setMode('over')
+}
+function rect(x,y,w,h,color) {
+  ctx.fillStyle = color
+  ctx.fillRect(Math.round(x),Math.round(y),w,h)
+}
+function label(value,x,y,size,color=white) {
+  ctx.fillStyle = color
+  ctx.textAlign = 'center'
+  ctx.font = 'bold '+size+'px monospace'
+  ctx.fillText(value,x,y)
+}
+const art = [
+  '...wwwww...',
+  '..wyyyyyw..',
+  '.wyyyyyyyw.',
+  '.wbbbbbbbw.',
+  '.wbccbbbbw.',
+  '.wbbbbbbbw.',
+  '..wwwwwww..',
+  'rrrraaaaar.',
+  '..warrrraw.',
+  '.wwaaaaaaww',
+  '.w.aaaaa.w.',
+  '...bb.bb...',
+  '..yyy.yyy..'
+]
+const ink = {w:white,y:gold,b:'#171638',c:blue,r:pink,a:'#5a80ef'}
+function hero(x,y,scale,face) {
+  art.forEach((row,j)=>{
+    for (let i=0;i<row.length;i++) {
+      const color = ink[row[i]]
+      if (color) rect(x+(face===1 ? i-5.5 : 5.5-i)*scale,y+(j-13)*scale,scale,scale,color)
+    }
+  })
+}
+function ledge(x,y,width,color) {
+  const left = x-width/2
+  rect(left,y,width,12,'#211c50')
+  rect(left,y,width,5,color)
+  rect(left+3,y+5,width-6,3,'#6364aa')
+  rect(left+6,y+1,width-12,1,'#ffffff99')
+  if (color===gold) {
+    for (let i=-1;i<=1;i++) rect(x+i*9-3,y-4,6,4,gold)
+  }
+}
+const letters = {
+  S:[31,16,16,31,1,1,31], K:[17,18,20,24,20,18,17], Y:[17,17,10,4,4,4,4],
+  C:[15,16,16,16,16,16,15], L:[16,16,16,16,16,16,31], I:[31,4,4,4,4,4,31],
+  M:[17,27,21,21,17,17,17], B:[30,17,17,30,17,17,30], E:[31,16,16,30,16,16,31],
+  R:[30,17,17,30,20,18,17]
+}
+function logo(word,y,scale,color) {
+  const left = (360-(word.length*6-1)*scale)/2
+  for (const depth of [6,3,0]) {
+    for (let i=0;i<word.length;i++) {
+      for (let row=0;row<7;row++) {
+        const fill = depth===6 ? '#38256b' : depth===3 ? '#854591' : row<2 ? white : color
+        for (let col=0;col<5;col++) {
+          if (letters[word[i]][row] & (16>>col)) rect(left+(i*6+col)*scale+6-row,y+row*scale+depth,scale,scale,fill)
+        }
+      }
+    }
+  }
+}
+const sky = ctx.createLinearGradient(0,0,0,540)
+sky.addColorStop(0,'#10112f')
+sky.addColorStop(.55,'#303888')
+sky.addColorStop(1,'#7560be')
+const stars = Array.from({length:90},()=>({x:Math.random()*360,y:Math.random()*540}))
+function background(offset) {
+  rect(0,0,360,540,sky)
+  for (const s of stars) rect(s.x,(s.y+offset*.13)%540,2,2,'#dedfff88')
+  for (let i=0;i<8;i++) {
+    const x = (i*123)%390-45
+    const y = (i*183+offset*.35)%640-65
+    rect(x,y,100,10,'#aba5eb44')
+    rect(x+13,y-10,66,10,'#aba5eb44')
+    rect(x+29,y-20,30,10,'#aba5eb44')
+  }
+}
+function render() {
+  background(mode==='title' ? 0 : camera)
+  if (mode==='title') {
+    label('BEST   '+best+' M',180,34,13,blue)
+    logo('SKY',55,10,blue)
+    logo('CLIMBER',142,7,gold)
+    ledge(85,307,94,mint)
+    ledge(275,243,90,blue)
+    hero(180,285+Math.sin(clock*3)*8,4,1)
+    ledge(180,325,92,gold)
+  } else if (mode==='play') {
+    for (const p of platforms) ledge(p.x,470+camera-p.height,p.width,p.spring ? gold : p.moving ? blue : mint)
+    hero(player.x,470+camera-player.height,3,direction)
+    rect(0,0,360,58,'#111131')
+    label(altitude+' M',67,36,20,white)
+    label('BEST '+best+' M',202,34,14,blue)
+  } else {
+    rect(0,0,360,540,'#0d1028b8')
+    label(mode==='paused' ? 'PAUSED' : 'GAME OVER',180,147,32,mode==='paused' ? mint : pink)
+    label('HEIGHT   '+altitude+' M',180,214,19)
+    label('BEST     '+best+' M',180,252,19,gold)
+  }
+}
+let last = performance.now()
+function frame(now) {
+  let dt = clamp((now-last)/1000,0,.1)
+  last = now
+  if (mode==='title') clock += dt
+  while (mode==='play' && dt>0) {
+    const step = Math.min(dt,1/120)
+    update(step)
+    dt -= step
+  }
+  render()
+  requestAnimationFrame(frame)
+}
+requestAnimationFrame(frame)
+</script>
+</body>
+</html>
