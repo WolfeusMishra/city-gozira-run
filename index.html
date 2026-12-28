@@ -8,16 +8,16 @@ function setMode(m){mode=m;keys.clear();touches.clear();menu.hidden=footer.hidde
 function start(){if(mode==='play')return;if(mode!=='paused'){score=0;time=0;runner={x:65,y:0,vy:0,size:1,lives:3,flight:0,inv:0,gozira:false};obstacles=[];foes=[];shots=[];boosters=[];spawn=.4}setMode('play')}
 function pause(){if(mode==='play')setMode('paused')}
 pb.onclick=start;pauseBtn.onclick=pause;window.addEventListener('blur',pause);document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
-function command(k){if((k==='arrowup'||k==='w'||k===' ')&&runner.y===0)runner.vy=-420;if((k===' '||k==='x')&&score>=800&&fireCD<=0){shots.push({x:runner.x+14*runner.size,y:310-runner.y});fireCD=.28}}
+function command(k){if((k==='arrowup'||k==='w'||(k===' '&&score<800))&&runner.y===0)runner.vy=420;if((k===' '||k==='x')&&score>=800&&fireCD<=0){shots.push({x:runner.x+14*runner.size,y:310-runner.y});fireCD=.28}}
 window.addEventListener('keydown',e=>{let k=e.key.toLowerCase();if(!['arrowleft','arrowright','arrowup','a','d','w',' ','x','p','escape','enter'].includes(k))return;e.preventDefault();if(e.repeat)return;if(k==='p'||k==='escape'){mode==='paused'?start():pause()}else if(k==='enter')start();else{keys.add(k);if(mode==='play')command(k)}});window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()))
-c.onpointerdown=e=>{if(mode!=='play')return;c.setPointerCapture(e.pointerId);const b=c.getBoundingClientRect();touches.set(e.pointerId,e.clientX<b.left+b.width/2?-1:1)}
+c.onpointerdown=e=>{if(mode!=='play')return;c.setPointerCapture(e.pointerId);const b=c.getBoundingClientRect();touches.set(e.pointerId,e.clientX<b.left+b.width/2?-1:1);if(e.clientY<b.top+b.height*.55)command(score>=800?'x':'arrowup')}
 c.onpointermove=e=>{if(!touches.has(e.pointerId))return;const b=c.getBoundingClientRect();touches.set(e.pointerId,e.clientX<b.left+b.width/2?-1:1)}
 c.onpointerup=e=>touches.delete(e.pointerId);c.onlostpointercapture=e=>touches.delete(e.pointerId)
 function award(n){score+=n;if(score>best){best=score;try{localStorage.setItem('city-gozira.best',best)}catch{}}}
 function update(dt){time+=dt;const steer=(keys.has('arrowright')||keys.has('d')?1:0)-(keys.has('arrowleft')||keys.has('a')?1:0)||[...touches.values()].at(-1)||0;runner.x=clamp(runner.x+steer*220*dt,30,330);runner.inv=Math.max(0,runner.inv-dt);fireCD-=dt
 if(score>=600&&runner.flight<=0&&Math.random()<dt*.08)boosters.push({x:385,y:255+Math.random()*85})
 runner.flight=Math.max(0,runner.flight-dt)
-if(runner.flight>0){runner.y=Math.min(125,runner.y+220*dt)}else{runner.vy=Math.min(490,runner.vy+1050*dt);runner.y=Math.max(0,runner.y+runner.vy*dt);if(runner.y===0)runner.vy=0}
+if(runner.flight>0){runner.y=Math.min(125,runner.y+220*dt)}else{runner.vy=Math.max(-490,runner.vy-1050*dt);runner.y=Math.max(0,runner.y+runner.vy*dt);if(runner.y===0)runner.vy=0}
 spawn-=dt;if(spawn<=0){if(score>=800&&Math.random()<.55)foes.push({x:380,y:320+Math.random()*40,hp:1});else obstacles.push({x:380,y:score>=1000?330:348,w:24+Math.random()*18});spawn=Math.max(.65,1.5-score/3000)}
 for(const o of obstacles)o.x-=(190+Math.min(120,score/8))*dt;for(const f of foes)f.x-=145*dt;for(const s of shots)s.x+=480*dt
 for(const s of shots)for(const f of foes)if(Math.abs(s.x-f.x)<17&&Math.abs(s.y-f.y)<23){f.hp=0;s.x=500;award(20)}
@@ -32,7 +32,7 @@ function text(s,x,y,size,color='#fff',align='center'){g.font='bold '+size+'px mo
 function skyline(){rect(0,0,360,540,'#101333');for(let i=0;i<9;i++){let x=i*48-(time*18%48),h=90+(i*53%130);rect(x,360-h,42,h,'#242b58');for(let j=0;j<4;j++)rect(x+7+j*9,375-h,4,9,(i+j)%2?'#ff669c':'#66eaff')}rect(0,365,360,175,'#171932');rect(0,363,360,4,'#58f4dc');for(let i=0;i<10;i++)rect(i*42-(time*50%42),399,24,32,'#33385f')}
 function dino(x,y,size,gozira){let s=size;rect(x-13*s,y-21*s,24*s,19*s,gozira?'#367c65':'#55e5bf');rect(x+4*s,y-34*s,22*s,18*s,gozira?'#367c65':'#55e5bf');rect(x+20*s,y-30*s,4*s,4*s,'#111');rect(x-22*s,y-17*s,12*s,6*s,'#40bcaa');rect(x-9*s,y-4*s,7*s,8*s,'#b7fff0');rect(x+4*s,y-4*s,7*s,8*s,'#b7fff0');if(gozira){for(let i=0;i<5;i++){let xx=x-5*s+i*7*s;g.fillStyle='#ffbf60';g.beginPath();g.moveTo(xx,y-21*s);g.lineTo(xx+4*s,y-37*s);g.lineTo(xx+8*s,y-21*s);g.fill()}}}
 function render(){g.save();if(shake){g.translate((Math.random()-.5)*shake,0);shake*=.9}skyline();if(mode==='title'){text('CITY RUN',180,50,32,'#72f5e6');text('GROW · FLY · FIGHT · GOZIRA',180,82,13,'#ffc967');dino(150,345,2,false);dino(250,348,3,true);text('WOLFEUS LAKEHOUSE',180,510,12);g.restore();return}
-for(const o of obstacles){rect(o.x,340-o.y,o.w,25,'#ff5779');rect(o.x+4,331-o.y,5,9,'#ffcf62')}
+for(const o of obstacles){rect(o.x,340,o.w,25,'#ff5779');rect(o.x+4,331,5,9,'#ffcf62')}
 for(const f of foes){rect(f.x-10,f.y-15,20,27,'#a987ff');rect(f.x-7,f.y-10,4,4,'#ffcf62');rect(f.x+3,f.y-10,4,4,'#ffcf62')}
 for(const s of shots)rect(s.x,s.y,14,5,runner.gozira?'#6df6ff':'#ffdf7b')
 for(const b of boosters){rect(b.x-9,b.y-7,18,14,'#ffd45e');text('▲',b.x,b.y+5,12,'#222')}
